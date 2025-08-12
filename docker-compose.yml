@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: lms_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: leave_management
+      MYSQL_ROOT_PASSWORD: rootpassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - lms_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  laravel:
+    build:
+      context: ./laravel-app
+      dockerfile: Dockerfile
+    container_name: lms_laravel
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: leave_management
+      DB_USERNAME: root
+      DB_PASSWORD: rootpassword
+    volumes:
+      - ./laravel-app:/var/www:cached
+      - laravel_vendor:/var/www/vendor
+      - laravel_node_modules:/var/www/node_modules
+    networks:
+      - lms_network
+
+  fastapi:
+    build:
+      context: ./fastapi-service
+      dockerfile: Dockerfile
+    container_name: lms_fastapi
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql+pymysql://root:rootpassword@mysql:3306/leave_management
+    volumes:
+      - ./fastapi-service:/app
+    networks:
+      - lms_network
+
+volumes:
+  mysql_data:
+    driver: local
+  laravel_vendor:
+    driver: local
+  laravel_node_modules:
+    driver: local
+
+networks:
+  lms_network:
+    driver: bridge
